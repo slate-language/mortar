@@ -53,6 +53,13 @@ THE_BUTTON_NAMES_THE_LIST_AND_THE_LIST_NAMES_THE_BUTTON()
     assert(contains(out, "aria-labelledby=\"m-menu-button\""))
 
 @test
+THE_ROOT_CARRIES_THE_MENUS_ID_FOR_THE_CLICK_OUTSIDE_TO_CLIMB_TO()
+    // **`data-m-menu` is what a click is asked to be inside of**, once per menu and on its root, and
+    // its value is the menu's `id` -- which is what tells one menu's root from another's.
+    assertEq(countOf(markup(<Menu label="Actions" items={Three}/>), "data-m-menu=\"m-menu\""), 1)
+    assertEq(countOf(markup(<Menu label="Actions" items={Three} id="tools"/>), "data-m-menu=\"tools\""), 1)
+
+@test
 A_MENU_ARRIVES_CLOSED_AND_SAYS_SO_TWICE()
     // **`hidden` and `aria-expanded` are one fact written for two readers**, and a server that sent
     // only one of them would be a page that says it is shut and shows the list anyway.

@@ -457,10 +457,12 @@ The keyboard, which is the WAI-ARIA menu button pattern:
 - every item is `tabindex="-1"` and the button is the one stop, so a menu of nine actions is one Tab
   press rather than ten.
 
-**A click anywhere else closes it.** While the menu is open a listener sits on the document's `<body>`;
-the component's own root stops a click before it reaches that listener, so what arrives there is by
-construction a click somewhere else. The root stops clicks only while the menu is open, which is what
-lets a second `Menu`'s button close the first one on the way past.
+**A click anywhere else closes it, and a click inside it is not stopped.** While the menu is open a
+listener sits on the document's `<body>` and climbs from the click's target to the nearest element
+carrying `data-m-menu`, which is the menu's root; the menu stays open only where that attribute is
+this menu's `id`. Nothing inside the menu stops a click, so a handler further up the page still sees
+every one. A second `Menu`'s button is inside a different root, which is what lets it close the first
+one on the way past — so two menus on one page need two `id`s, which their ids already require.
 
 Refused: an `items` that is not a list, an empty one, an item that is not a record or carries no text
 `id` or `label`, an item whose `onChoose` is not a function or whose `disabled` or `danger` is not a

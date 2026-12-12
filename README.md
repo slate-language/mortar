@@ -311,12 +311,12 @@ It is the WAI-ARIA menu button pattern, and `tests-dom/menu.slx` measures every 
 - every item is `tabindex="-1"` and the button is the one stop, so a menu of nine actions is one Tab
   press rather than ten.
 
-**A click anywhere else closes it**, and the way that is done is worth reading twice: a listener sits
-on the document's `<body>` while the menu is open, and the component's own root stops a click before
-it gets there — so what reaches the listener is by construction a click somewhere else. `dom`'s event
-record carries no target, so asking *"was that click inside me"* of the event is not something a slate
-program can do. The root stops clicks only while its own menu is open, which is what lets a second
-`Menu`'s button close the first one on the way past.
+**A click anywhere else closes it, and a click inside it is not stopped.** A listener sits on the
+document's `<body>` while the menu is open and asks the click's event `closest("[data-m-menu]")` —
+the nearest menu root above the target — and leaves the menu open only where that root's
+`data-m-menu` is this menu's `id`. A handler further up the page still sees every click inside the
+menu, and a second `Menu`'s button, being inside a different root, closes the first one on the way
+past.
 
 ## A note about the thing under the pointer
 

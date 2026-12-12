@@ -30,17 +30,18 @@
 //                                   { id: "export", label: "Export", onChoose: save, disabled: true },
 //                                   { id: "delete", label: "Delete", onChoose: remove, danger: true }]}/>
 //
-// **A click anywhere else closes it, and the way that is done is the one thing worth reading twice.**
-// While the menu is open a listener sits on the document's `<body>` and closes it; the component's
-// own root stops a click before it gets there, so what reaches the listener is by construction a
-// click somewhere else. `dom`'s event record carries no `target` -- the eight fields are the type,
-// the value, the checked flag, the key, the modifiers, the button, `stop` and `prevent` -- so asking
-// *"was that click inside me"* of the event is not something a slate program can do, and stopping
-// the ones that were inside is how the question is answered instead. The root only stops the click
-// while the menu is OPEN, which is what lets a second `Menu`'s button close the first one.
+// **A click anywhere else closes it, and nothing inside it is stopped on the way.** While the menu
+// is open a listener sits on the document's `<body>` and asks the click's own event where it came
+// from: `closest("[data-m-menu]")` climbs from the target to the nearest menu root, and the menu
+// stays open only where that root's `data-m-menu` is this menu's `id`. The root stops nothing, so a
+// handler further up the page still sees every click inside the menu. The `id` is read back with
+// `attribute` and compared, rather than written into the selector, so an `id` holding a quote or a
+// bracket needs no escaping -- and since every element a menu writes is named after that `id`
+// already, it is the one thing two menus on a page cannot share. A second `Menu`'s button is inside
+// a DIFFERENT menu root, which is what lets it close the first one on the way past.
 
 import { createElement, Fragment, useState, useRef, useEffect, style } from lath
-import { byId, focus, off, on, query } from dom
+import { attribute, byId, focus, off, on, query } from dom
 
 import tokens from "./tokens.css"
 import buttons from "./button.css"
@@ -169,8 +170,8 @@ export menu({ items = [], label = null, align = "start", id = "m-menu", class: e
 
     useEffect(land, [open])
 
-    // A click anywhere else closes the menu. See the note at the top of this file: the root stops
-    // the clicks that were inside, so what arrives here is by construction one that was not.
+    // A click anywhere else closes the menu. See the note at the top of this file: the click is asked
+    // which menu root it came from, and one from inside this menu is left alone.
     watch() =
         if !open then return null
         if host() != "browser" then return null
@@ -180,6 +181,10 @@ export menu({ items = [], label = null, align = "start", id = "m-menu", class: e
         if body == null then return null
 
         away(e) =
+            val root = e.closest("[data-m-menu]")
+
+            if root != null && attribute(root, "data-m-menu") == own then return null
+
             owed.current = false
 
             setOpen(false)
@@ -298,15 +303,9 @@ export menu({ items = [], label = null, align = "start", id = "m-menu", class: e
 
         out
 
-    // **The root stops a click only while the menu is open**, which is what the body listener reads
-    // as *"that one was mine"* -- and what lets a second menu's button, whose own root is not
-    // stopping anything, close this one on the way past.
-    guard(e) =
-        if open then e.stop()
-
-        null
-
-    val out = <div class={classes("Menu", "m-menu", extra)} onClick={guard}>
+    // **`data-m-menu` is what the body listener climbs to**, and its value is what tells this menu's
+    // root from another's.
+    val out = <div class={classes("Menu", "m-menu", extra)} data-m-menu={own}>
         <button type="button" class="m-button quiet m-menu-button" id={own + "-button"}
                 aria-haspopup="menu" aria-controls={own + "-list"}
                 aria-expanded={if open then "true" else "false"}

@@ -1,7 +1,7 @@
 import { createElement, Fragment, mount } from lath
 import { domHost } from lath/dom
 import { Menu } from "../mortar.slx"
-import { activeElement, attribute, byId } from dom
+import { activeElement, attribute, byId, children, dispatch } from dom
 
 import { at, beside, click, fire, inHead } from "./probe.slx"
 
@@ -259,9 +259,8 @@ async TAB_CLOSES_IT_AND_LEAVES_THE_CARET_TO_CARRY_ON()
 
 @test
 async A_CLICK_SOMEWHERE_ELSE_ON_THE_PAGE_CLOSES_IT()
-    // **The listener is on the body and the component's own root stops the clicks that were inside
-    // it**, so what reaches the listener is by construction a click somewhere else. `dom`'s event
-    // record carries no target, and this is the arrangement that answers the question without one.
+    // **The listener is on the body and asks the click which menu root it came from**, and a click
+    // from no menu at all is one somewhere else.
     beside("<button id=\"other\" type=\"button\">Other</button>")
 
     mount(<Menu label="Actions" items={Three}/>, domHost("#page"))
@@ -282,7 +281,9 @@ async A_CLICK_SOMEWHERE_ELSE_ON_THE_PAGE_CLOSES_IT()
 
 @test
 async A_CLICK_INSIDE_THE_OPEN_LIST_LEAVES_IT_OPEN()
-    // The other half of the same arrangement: a click the root stopped never reaches the listener.
+    // The other half of the same arrangement: a click whose nearest menu root is this one's is left
+    // alone by the listener. The export row is disabled, so nothing but the body listener could close
+    // the menu here.
     beside("<button id=\"other\" type=\"button\">Other</button>")
 
     mount(<Menu label="Actions" items={Three}/>, domHost("#page"))
@@ -301,9 +302,9 @@ async A_CLICK_INSIDE_THE_OPEN_LIST_LEAVES_IT_OPEN()
 
 @test
 async A_SECOND_MENUS_BUTTON_CLOSES_THE_FIRST_ONE_ON_THE_WAY_PAST()
-    // **The root stops a click only while its own menu is open**, which is what lets the click that
-    // opens the second one reach the body and close the first. Two menus open at once is not a state
-    // this library holds shared state to prevent -- it is what this rule makes ordinary.
+    // **The second menu's button is inside a different menu root**, so the first menu's listener
+    // reads the click that opens the second as one from somewhere else. Two menus open at once is not
+    // a state this library holds shared state to prevent -- it is what this rule makes ordinary.
     at("")
 
     mount(<Fragment><Menu label="One" items={Three} id="one"/>
@@ -323,6 +324,157 @@ async A_SECOND_MENUS_BUTTON_CLOSES_THE_FIRST_ONE_ON_THE_WAY_PAST()
 
     assertEq(open("one"), false)
     assertEq(open("two"), true)
+
+@test
+async A_CLICK_INSIDE_THE_OPEN_MENU_STILL_REACHES_A_HANDLER_FURTHER_UP()
+    // **The menu stops nothing**, so a handler on an ancestor sees the click that opened it, the
+    // click on a row while it is open, and the click on the list around the rows.
+    var seen = 0
+
+    heard(e) =
+        seen = seen + 1
+
+        null
+
+    at("")
+
+    mount(<div onClick={heard}><Menu label="Actions" items={Three}/></div>, domHost("#page"))
+
+    await sleep(1)
+
+    click("#m-menu-button")
+
+    await sleep(1)
+
+    assertEq(open("m-menu"), true)
+    assertEq(seen, 1)
+
+    click("#m-menu-item-export")
+
+    await sleep(1)
+
+    assertEq(seen, 2)
+
+    click("#m-menu-list")
+
+    await sleep(1)
+
+    assertEq(seen, 3)
+    assertEq(open("m-menu"), true)
+
+@test
+async A_CLICK_ON_THE_LIST_OR_A_ROW_AROUND_AN_ITEM_LEAVES_IT_OPEN()
+    // Neither has a handler of its own, so the body listener is the only thing that could close the
+    // menu -- and both are inside this menu's root.
+    at("")
+
+    mount(<Menu label="Actions" items={Three}/>, domHost("#page"))
+
+    await sleep(1)
+
+    click("#m-menu-button")
+
+    await sleep(1)
+
+    click("#m-menu-list")
+
+    await sleep(1)
+
+    assertEq(open("m-menu"), true)
+
+    click(".m-menu-row")
+
+    await sleep(1)
+
+    assertEq(open("m-menu"), true)
+
+@test
+async A_CLICK_ON_THE_TEXT_INSIDE_A_DISABLED_ITEM_COUNTS_AS_INSIDE()
+    // **The target is a text node here**, which has no `closest` of its own; the climb starts at its
+    // parent element and still finds this menu's root.
+    at("")
+
+    mount(<Menu label="Actions" items={Three}/>, domHost("#page"))
+
+    await sleep(1)
+
+    click("#m-menu-button")
+
+    await sleep(1)
+
+    dispatch(children(byId("m-menu-item-export"))[0], "click")
+
+    await sleep(1)
+
+    assertEq(open("m-menu"), true)
+
+@test
+async A_CLICK_ON_THE_TEXT_OF_THE_BUTTON_TOGGLES_IT_ONCE()
+    // The click bubbles to the button, which closes the menu; the body listener reads the same click
+    // as inside and does nothing more. Pressing the text again opens it and it stays open.
+    at("")
+
+    mount(<Menu label="Actions" items={Three}/>, domHost("#page"))
+
+    await sleep(1)
+
+    click("#m-menu-button")
+
+    await sleep(1)
+
+    assertEq(open("m-menu"), true)
+
+    dispatch(children(byId("m-menu-button"))[0], "click")
+
+    await sleep(1)
+
+    assertEq(open("m-menu"), false)
+
+    dispatch(children(byId("m-menu-button"))[0], "click")
+
+    await sleep(1)
+
+    assertEq(open("m-menu"), true)
+
+@test
+async THE_TEXT_OF_A_SECOND_MENUS_BUTTON_CLOSES_THE_FIRST_ONE_TOO()
+    // The nearest menu root of that text is the second menu's, whose `id` is not the first's.
+    at("")
+
+    mount(<Fragment><Menu label="One" items={Three} id="one"/>
+                    <Menu label="Two" items={Three} id="two"/></Fragment>, domHost("#page"))
+
+    await sleep(1)
+
+    click("#one-button")
+
+    await sleep(1)
+
+    dispatch(children(byId("two-button"))[0], "click")
+
+    await sleep(1)
+
+    assertEq(open("one"), false)
+    assertEq(open("two"), true)
+
+@test
+async A_CLICK_DEEP_INSIDE_SOMETHING_ELSE_ON_THE_PAGE_CLOSES_IT()
+    // Something else with elements of its own: the climb from a nested target finds no menu root.
+    beside("<p id=\"else\"><span id=\"deep\">Elsewhere</span></p>")
+
+    mount(<Menu label="Actions" items={Three}/>, domHost("#page"))
+
+    await sleep(1)
+
+    click("#m-menu-button")
+
+    await sleep(1)
+
+    click("#deep")
+
+    await sleep(1)
+
+    assertEq(open("m-menu"), false)
 
 // -- choosing -------------------------------------------------------------------------------------------
 
